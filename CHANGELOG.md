@@ -1,5 +1,10 @@
 # Changelog
 
+## [12.6] - 2026-12-02
+
+### Fixed
+- Mixins in PREINIT and INIT phase configs failing to find vanilla targets in development environments
+
 ## [12.5] - 2026-11-22
 
 ### Fixed
