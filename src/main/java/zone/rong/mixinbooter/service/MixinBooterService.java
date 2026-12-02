@@ -7,6 +7,7 @@ import org.spongepowered.asm.launch.platform.container.IContainerHandle;
 import org.spongepowered.asm.logging.ILogger;
 import org.spongepowered.asm.mixin.MixinEnvironment;
 import org.spongepowered.asm.mixin.Mixins;
+import org.spongepowered.asm.obfuscation.mapping.mcp.Srg2McpRemapper;
 import org.spongepowered.asm.obfuscation.mapping.remap.CleanroomRemapper;
 import org.spongepowered.asm.service.IClassBytecodeProvider;
 import org.spongepowered.asm.service.IClassProvider;
@@ -115,8 +116,15 @@ public class MixinBooterService extends AbstractMixinServiceLaunchWrapper {
         this.initialized = true;
         super.init();
         this.getTransformerProvider().addTransformerExclusion("zone.rong.mixinbooter.service.ClassLoadTracer");
-        MixinEnvironment.getDefaultEnvironment().getRemappers().add(new CleanroomRemapper<>(new Srg2NotchRemapper()));
+        MixinEnvironment env = MixinEnvironment.getDefaultEnvironment();
+        env.getRemappers().add(new CleanroomRemapper<>(new Srg2NotchRemapper()));
         if (Environment.inDev()) { // RFG
+            env = MixinEnvironment.getEnvironment(MixinEnvironment.Phase.PREINIT);
+            env.getRemappers().add(new Srg2McpRemapper(env));
+
+            env = MixinEnvironment.getEnvironment(MixinEnvironment.Phase.INIT);
+            env.getRemappers().add(new Srg2McpRemapper(env));
+
             Mixins.addConfiguration("mixin.mixinbooter.init.json");
         }
     }
