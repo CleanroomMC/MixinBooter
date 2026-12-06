@@ -56,6 +56,18 @@ final class BytecodeProvider implements IClassBytecodeProvider {
         return classNode;
     }
 
+    byte[] redefineClass(String transformedName, byte[] bytes) throws IOException {
+        String originalName = this.unmapClassName(transformedName);
+        byte[] classBytes = bytes != null ? bytes : getClassBytes(originalName, transformedName);
+        if (classBytes == null || this.classLoaderUtil.isClassExcluded(originalName, transformedName)) {
+            return classBytes;
+        }
+        for (IClassTransformer transformer : Launch.classLoader.getTransformers()) {
+            classBytes = transformer.transform(originalName, transformedName, classBytes);
+        }
+        return classBytes;
+    }
+
     private static byte[] getClassBytes(String name, String transformedName) throws IOException {
         byte[] classBytes = Launch.classLoader.getClassBytes(name);
         if (classBytes != null) {
