@@ -7,6 +7,8 @@ import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.FieldVisitor;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.tree.AnnotationNode;
+import org.objectweb.asm.tree.ClassNode;
 import org.spongepowered.asm.logging.ILogger;
 import org.spongepowered.asm.mixin.transformer.Config;
 import org.spongepowered.asm.service.MixinService;
@@ -19,6 +21,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -27,6 +30,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.jar.JarFile;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -35,7 +39,7 @@ import java.util.stream.Collectors;
 public final class FBMod {
 
     public static final String ID = "fermiumbooter";
-    public static final String API_VERSION = "1.6.3";
+    public static final String API_VERSION = "1.7.0";
 
     // FB only exists for 1.12.2
     private static final boolean AVAILABLE = "1.12.2".equals(Environment.minecraftVersion());
@@ -45,6 +49,8 @@ public final class FBMod {
     private static final String TOGGLE_DESC = CONFIG_CLASS + "$MixinToggle;";
     private static final String COMPAT_DESC = CONFIG_CLASS + "$CompatHandling;";
     private static final String COMPAT_CONTAINER_DESC = CONFIG_CLASS + "$CompatHandlingContainer;";
+    private static final String CONFIG_TOGGLE_DESC = CONFIG_CLASS + "$ConfigToggle;";
+    private static final String CONFIG_TOGGLE_CONTAINER_DESC = CONFIG_CLASS + "$ConfigToggleContainer;";
     private static final String CONFIG_NAME_DESC = "Lnet/minecraftforge/common/config/Config$Name;";
 
     private static final Set<File> dependents = new LinkedHashSet<>();
@@ -56,6 +62,7 @@ public final class FBMod {
     private static final List<String> removals = new ArrayList<>();
     // Mods may toggle a configuration and enqueue it too, either one adds it
     private static final Set<String> toggled = new HashSet<>();
+    private static final Map<String, Boolean> mixins = new ConcurrentHashMap<>();
 
     private static boolean apiUsed, decided, earlyApplied, lateApplied;
 
@@ -127,7 +134,9 @@ public final class FBMod {
             }
         }
         for (Toggle toggle : toggles) {
-            toggle.register();
+            if (toggle.conditional().register()) {
+                toggled.addAll(toggle.configurations);
+            }
         }
         drain(earlyQueue);
         earlyApplied = true;
@@ -138,6 +147,90 @@ public final class FBMod {
             drain(lateQueue);
             lateApplied = true;
         }
+    }
+
+    public static boolean shouldApply(String mixinClassName) {
+        return mixins.computeIfAbsent(mixinClassName, FBMod::evaluate);
+    }
+
+    private static boolean evaluate(String mixinClassName) {
+        ClassNode node;
+        try {
+            node = MixinService.getService().getBytecodeProvider().getClassNode(mixinClassName, false);
+        } catch (ClassNotFoundException | IOException e) {
+            logger().error("Failed to read the toggles of mixin {}, applying it.", mixinClassName, e);
+            return true;
+        }
+        List<Option> options = new ArrayList<>();
+        List<Map<String, Object>> compat = new ArrayList<>();
+        for (List<AnnotationNode> annotations : Arrays.asList(node.visibleAnnotations, node.invisibleAnnotations)) {
+            if (annotations == null) {
+                continue;
+            }
+            for (AnnotationNode annotation : annotations) {
+                switch (annotation.desc) {
+                    case CONFIG_TOGGLE_DESC:
+                        option(mixinClassName, values(annotation), options);
+                        break;
+                    case CONFIG_TOGGLE_CONTAINER_DESC:
+                        for (Map<String, Object> toggle : nested(annotation)) {
+                            option(mixinClassName, toggle, options);
+                        }
+                        break;
+                    case COMPAT_DESC:
+                        compat.add(values(annotation));
+                        break;
+                    case COMPAT_CONTAINER_DESC:
+                        compat.addAll(nested(annotation));
+                        break;
+                }
+            }
+        }
+        return new Toggle(Collections.singletonList(mixinClassName), options, compat).conditional().test();
+    }
+
+    private static void option(String mixinClassName, Map<String, Object> toggle, List<Option> options) {
+        String file = string(toggle, "file");
+        String name = string(toggle, "name");
+        if (file == null || name == null) {
+            logger().error("Ignoring a toggle of mixin {} as it has no file or name.", mixinClassName);
+            return;
+        }
+        String toCompare = string(toggle, "toCompare");
+        options.add(new Option(file, string(toggle, "category"), name, null,
+                !Boolean.FALSE.equals(toggle.get("defaultEnabled")), condition(toggle),
+                toCompare == null ? "" : toCompare));
+    }
+
+    private static Map<String, Object> values(AnnotationNode annotation) {
+        Map<String, Object> values = new HashMap<>();
+        if (annotation.values != null) {
+            for (int i = 0; i < annotation.values.size(); i += 2) {
+                Object value = annotation.values.get(i + 1);
+                values.put((String) annotation.values.get(i),
+                        value instanceof String[] ? ((String[]) value)[1] : value);
+            }
+        }
+        return values;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> nested(AnnotationNode container) {
+        Object value = values(container).get("value");
+        if (!(value instanceof List)) {
+            return Collections.emptyList();
+        }
+        return ((List<AnnotationNode>) value).stream().map(FBMod::values).collect(Collectors.toList());
+    }
+
+    private static String condition(Map<String, Object> values) {
+        Object condition = values.get("condition");
+        return condition instanceof String ? (String) condition : "TRUE";
+    }
+
+    private static String string(Map<String, Object> values, String key) {
+        Object value = values.get(key);
+        return value instanceof String && !((String) value).isEmpty() ? (String) value : null;
     }
 
     // FB reads every class of every jar for @MixinConfig
@@ -206,33 +299,31 @@ public final class FBMod {
         return MixinService.getService().getLogger(Tags.MOD_NAME + "|FBAPI");
     }
 
+    /**
+     * Toggles the mixin configurations it adds, or the mixin class it applies, when every option is on.
+     */
     private static final class Toggle {
 
-        private final String config, option;
-        private final Map<String, Object> toggle;
+        private final List<String> configurations;
+        private final List<Option> options;
         private final List<Map<String, Object>> compat;
 
-        private Toggle(String config, String option, Map<String, Object> toggle, List<Map<String, Object>> compat) {
-            this.config = config;
-            this.option = option;
-            this.toggle = toggle;
+        private Toggle(List<String> configurations, List<Option> options, List<Map<String, Object>> compat) {
+            this.configurations = configurations;
+            this.options = options;
             this.compat = compat;
         }
 
-        // lateMixin is added with the rest, as CleanMix resolves mixin targets when they load
-        private void register() {
-            List<String> configurations = new ArrayList<>();
-            for (String key : new String[] { "mixinJson", "earlyMixin", "lateMixin" }) {
-                String configuration = string(this.toggle, key);
-                if (configuration != null) {
-                    configurations.add(configuration);
+        private ConditionalMixin conditional() {
+            String[] names = this.configurations.toArray(new String[0]);
+            boolean enabled = true;
+            for (Option option : this.options) {
+                if (!option.isOn(Arrays.toString(names))) {
+                    enabled = false;
+                    break;
                 }
             }
-            if (configurations.isEmpty()) {
-                return;
-            }
-            ConditionalMixin conditional = ConditionalMixin.of(configurations.toArray(new String[0]))
-                    .option(this.config, this.option, Boolean.TRUE.equals(this.toggle.get("defaultValue")));
+            ConditionalMixin conditional = ConditionalMixin.of(enabled, names);
             for (Map<String, Object> mod : this.compat) {
                 String modId = string(mod, "modid");
                 if (modId == null) {
@@ -262,14 +353,39 @@ public final class FBMod {
                     conditional.because(reason);
                 }
             }
-            if (conditional.register()) {
-                toggled.addAll(configurations);
-            }
+            return conditional;
         }
 
-        private static String string(Map<String, Object> values, String key) {
-            Object value = values.get(key);
-            return value instanceof String && !((String) value).isEmpty() ? (String) value : null;
+    }
+
+    private static final class Option {
+
+        private final String file, category, name, type, condition, toCompare;
+        private final boolean defaultValue;
+
+        private Option(String file, String category, String name, String type, boolean defaultValue, String condition,
+                       String toCompare) {
+            this.file = file;
+            this.category = category;
+            this.name = name;
+            this.type = type;
+            this.defaultValue = defaultValue;
+            this.condition = condition;
+            this.toCompare = toCompare;
+        }
+
+        private boolean isOn(String subject) {
+            ConfigFile.Entry entry = ConfigFile.of(this.file).find(this.category, this.name, this.type);
+            if (entry == null) {
+                return this.defaultValue;
+            }
+            Boolean met = entry.meets(this.condition, this.toCompare);
+            if (met == null) {
+                logger().error("Skipping {} as {} does not fit the value of {} in {}.cfg.", subject, this.condition,
+                        this.name, this.file);
+                return false;
+            }
+            return met;
         }
 
     }
@@ -319,10 +435,28 @@ public final class FBMod {
                 classloadEarly.add(this.className);
             }
             for (ToggleField field : this.fields) {
-                if (field.toggle != null) {
-                    String option = field.configName == null ? null : field.configName.string("value");
-                    toggles.add(new Toggle(config, option == null ? field.name : option, field.toggle.values, field.compat));
+                if (field.toggle == null) {
+                    continue;
                 }
+                Map<String, Object> values = field.toggle.values;
+                List<String> configurations = new ArrayList<>();
+                for (String key : new String[] { "mixinJson", "earlyMixin", "lateMixin" }) {
+                    String configuration = string(values, key);
+                    if (configuration != null) {
+                        configurations.add(configuration);
+                    }
+                }
+                if (configurations.isEmpty()) {
+                    continue;
+                }
+                String option = field.configName == null ? null : field.configName.string("value");
+                String condition = condition(values);
+                String toCompare = string(values, "toCompare");
+                // Boolean conditions skip values of other types sharing the name
+                boolean bool = condition.equals("TRUE") || condition.equals("FALSE");
+                Option toggle = new Option(config, null, option == null ? field.name : option, bool ? "B" : null,
+                        Boolean.TRUE.equals(values.get("defaultValue")), condition, toCompare == null ? "" : toCompare);
+                toggles.add(new Toggle(configurations, Collections.singletonList(toggle), field.compat));
             }
         }
 
@@ -378,6 +512,11 @@ public final class FBMod {
 
         @Override
         public void visit(String name, Object value) {
+            this.values.put(name, value);
+        }
+
+        @Override
+        public void visitEnum(String name, String descriptor, String value) {
             this.values.put(name, value);
         }
 

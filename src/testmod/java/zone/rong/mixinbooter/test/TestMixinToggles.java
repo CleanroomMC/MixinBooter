@@ -16,4 +16,12 @@ public class TestMixinToggles {
     @MixinConfig.CompatHandling(modid = "mixinbooter", desired = false, reason = "Expected to be disabled")
     public static boolean toggleDisabledTest = true;
 
+    @MixinConfig.MixinToggle(mixinJson = "mixin.toggle_condition_test.json", defaultValue = true,
+            condition = MixinConfig.Condition.GREATER, toCompare = "2")
+    public static int toggleConditionTest = 3;
+
+    @MixinConfig.MixinToggle(mixinJson = "mixin.toggle_condition_disabled_test.json", defaultValue = false,
+            condition = MixinConfig.Condition.CONTAINS, toCompare = "missing")
+    public static String[] toggleConditionDisabledTest = { "present" };
+
 }

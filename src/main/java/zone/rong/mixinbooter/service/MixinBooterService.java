@@ -199,7 +199,6 @@ public class MixinBooterService extends AbstractMixinServiceLaunchWrapper {
         return super.getPrimaryContainer();
     }
 
-    // Kept apart so ObjectOpenHashSet only loads when it exists
     private static final class StringPool implements UnaryOperator<String> {
 
         private final ObjectOpenHashSet<String> strings = new ObjectOpenHashSet<>();

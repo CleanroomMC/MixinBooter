@@ -22,6 +22,7 @@ public class TestCoreMod implements IFMLLoadingPlugin, IEarlyMixinLoader {
     public TestCoreMod() {
         // Targets a plain mod's class while being added early
         FermiumRegistryAPI.enqueueMixin(false, "mixin.enqueue_test.json", () -> FermiumRegistryAPI.isModPresent("jei"));
+        FermiumRegistryAPI.enqueueMixin("mixin.plugin_test.json");
     }
 
     @Override
