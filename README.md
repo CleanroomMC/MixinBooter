@@ -1,11 +1,11 @@
 # MixinBooter
 ### Allows any mixins that work on mods to work effortlessly on 1.8 - 1.12.2
 
-- Current Mixin Version: [CleanMix 0.9.0 by CleanroomMC, a fork of SpongePowered/Fabric Mixin (0.8.7)](https://github.com/CleanroomMC/CleanMix)
+- Current Mixin Version: [CleanMix 0.11.0 by CleanroomMC, a fork of SpongePowered/Fabric Mixin (0.8.7)](https://github.com/CleanroomMC/CleanMix)
 
 - Current MixinExtra Version: [0.5.7 by CleanroomMC](https://github.com/CleanroomMC/MixinExtras)
 
-- Current FermiumBooter Version: [1.6.3 (Commit 720bc7b) by FermiumModding](https://github.com/FermiumModding/FermiumBooter/commit/720bc7bd41651b4c1ac427c4990088dfdd9969f0)
+- Packages and optimizes FermiumBooter Version: [1.7.0 (Commit 774b782) by FermiumModding](https://github.com/FermiumModding/FermiumBooter/commit/774b782a038d4ded1984c5f3097b4e7d9340e039)
 
 ### Pseudo-Changelog:
 
