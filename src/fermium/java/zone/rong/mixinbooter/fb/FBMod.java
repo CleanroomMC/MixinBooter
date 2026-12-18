@@ -39,7 +39,7 @@ import java.util.stream.Collectors;
 public final class FBMod {
 
     public static final String ID = "fermiumbooter";
-    public static final String API_VERSION = "1.7.0";
+    public static final String API_VERSION = "1.7.1";
 
     // FB only exists for 1.12.2
     private static final boolean AVAILABLE = "1.12.2".equals(Environment.minecraftVersion());

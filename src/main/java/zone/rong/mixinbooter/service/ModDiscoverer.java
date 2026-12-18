@@ -18,8 +18,11 @@ import org.apache.maven.artifact.versioning.VersionRange;
 import org.objectweb.asm.AnnotationVisitor;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.FieldVisitor;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.commons.ClassRemapper;
+import org.objectweb.asm.commons.SimpleRemapper;
 import org.spongepowered.asm.launch.GlobalProperties;
 import org.spongepowered.asm.logging.ILogger;
 import org.spongepowered.asm.service.MixinService;
@@ -462,6 +465,9 @@ public final class ModDiscoverer {
             if (jar.forceLoadAsMod != null) {
                 forceLoadAsModFiles.merge(entry.getKey().getName(), jar.forceLoadAsMod, Boolean::logicalOr);
             }
+            if (jar.supersededCoremod != null) {
+                supersede(jar.supersededCoremod);
+            }
             for (Map.Entry<String, Mod> declared : jar.declared.entrySet()) {
                 Mod mod = mod(declared.getKey());
                 if (declared.getValue().name != null) {
@@ -478,6 +484,19 @@ public final class ModDiscoverer {
 
         LOGGER.info("Finished gathering {} mods, took {} ms.", mods.size(), System.currentTimeMillis() - startTime);
         LOGGER.debug("Mods gathered: {}", String.join(", ", mods.keySet()));
+    }
+
+
+    private static void supersede(String coremod) {
+        try {
+            ClassWriter writer = new ClassWriter(0);
+            new ClassReader(Launch.classLoader.getClassBytes("fermiumbooter.FermiumPlugin"))
+                    .accept(new ClassRemapper(writer, new SimpleRemapper("fermiumbooter/FermiumPlugin", coremod.replace('.', '/'))), 0);
+            byte[] bytes = writer.toByteArray();
+            Method defineClass = ClassLoader.class.getDeclaredMethod("defineClass", String.class, byte[].class, int.class, int.class);
+            defineClass.setAccessible(true);
+            defineClass.invoke(Launch.classLoader, coremod, bytes, 0, bytes.length);
+        } catch (IOException | ReflectiveOperationException e) { }
     }
 
     private static void queueScan(List<Runnable> scans, Gson gson, File file, boolean modDirCandidate) {
@@ -614,6 +633,7 @@ public final class ModDiscoverer {
             // The superseded mod stops the game from launching later on, none of its code or mixins should run before that
             if (FB_SUPPORT && modIds.contains(FERMIUMBOOTER)) {
                 scanned.droppedCoremod = null;
+                scanned.supersededCoremod = manifest == null ? null : manifest.getMainAttributes().getValue(FML_CORE_PLUGIN);
             } else {
                 scanned.coremod = manifest != null && manifest.getMainAttributes().getValue(FML_CORE_PLUGIN) != null;
                 if (!modIds.contains(Tags.MOD_ID)) {
@@ -863,7 +883,7 @@ public final class ModDiscoverer {
 
         private boolean mixinManifest, modDir, coremod;
         private Boolean forceLoadAsMod;
-        private String droppedCoremod;
+        private String droppedCoremod, supersededCoremod;
         private List<String> mixinConfigurations;
 
         private Mod declared(String modId) {

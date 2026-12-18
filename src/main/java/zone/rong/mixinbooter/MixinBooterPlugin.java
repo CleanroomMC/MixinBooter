@@ -75,7 +75,7 @@ public final class MixinBooterPlugin implements IFMLLoadingPlugin {
 
     /**
      * An order of calls are made before we initialize later plugins and mixin (subsystem & mods):
-     * {@link #injectSelfIntoAppClassLoader()} runs first to ensure behaviour is replicated
+     * {@link #injectSelfIntoParentClassLoader()} runs first to ensure behaviour is replicated
      * from when MixinBooter used to use MixinTweaker as a starting point, now we have this plugin class
      * run first.
      * {@link #installClassLoaderExclusions()} is for making sure classloading is propagated right.
@@ -86,7 +86,7 @@ public final class MixinBooterPlugin implements IFMLLoadingPlugin {
      * Config is read straight afterwards.
      */
     private void initialize() {
-        this.injectSelfIntoAppClassLoader();
+        this.injectSelfIntoParentClassLoader();
         this.installClassLoaderExclusionsAndTransformers();
 
         MixinBooterConfig.load();
@@ -104,24 +104,22 @@ public final class MixinBooterPlugin implements IFMLLoadingPlugin {
     }
 
     /**
-     * Force-adds MixinBooter into the parent AppClassLoader, mirroring what Forge does
-     * in {@link net.minecraftforge.fml.relauncher.CoreModManager#discoverCoreMods(File, LaunchClassLoader)}
-     * when dealing with cascading tweak classes (which we used to utilize when adding {@code MixinTweaker}.
-     * No-op (and harmless) in dev, where the jar is already on the AppClassLoader.
+     * Adds MixinBooter to the loader that {@link LaunchClassLoader} uses for classloader exclusions.
+     * Forge uses the same loader for cascading tweakers.
      */
-    private void injectSelfIntoAppClassLoader() {
+    private void injectSelfIntoParentClassLoader() {
         if (Environment.inDev()) {
             return;
         }
-        ClassLoader appClassLoader = ClassLoader.getSystemClassLoader();
-        if (!(appClassLoader instanceof URLClassLoader)) {
+        ClassLoader parentClassLoader = Launch.class.getClassLoader();
+        if (!(parentClassLoader instanceof URLClassLoader)) {
             return;
         }
         try {
             URL self = MixinBooterPlugin.class.getProtectionDomain().getCodeSource().getLocation();
             Method addURL = URLClassLoader.class.getDeclaredMethod("addURL", URL.class);
             addURL.setAccessible(true);
-            addURL.invoke(appClassLoader, self);
+            addURL.invoke(parentClassLoader, self);
         } catch (Throwable t) {
             throw new RuntimeException("Unable to add MixinBooter into the parent ClassLoader", t);
         }
