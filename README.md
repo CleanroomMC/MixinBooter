@@ -1,11 +1,11 @@
 # MixinBooter
 ### Allows any mixins that work on mods to work effortlessly on 1.8 - 1.12.2
 
-- Current Mixin Version: [CleanMix 0.11.0 by CleanroomMC, a fork of SpongePowered/Fabric Mixin (0.8.7)](https://github.com/CleanroomMC/CleanMix)
+- Current Mixin Version: [CleanMix 0.11.2 by CleanroomMC, a fork of SpongePowered/Fabric Mixin (0.8.7)](https://github.com/CleanroomMC/CleanMix)
 
 - Current MixinExtra Version: [0.5.7 by CleanroomMC](https://github.com/CleanroomMC/MixinExtras)
 
-- Packages and optimizes FermiumBooter Version: [1.7.0 (Commit 774b782) by FermiumModding](https://github.com/FermiumModding/FermiumBooter/commit/774b782a038d4ded1984c5f3097b4e7d9340e039)
+- Packages and optimizes FermiumBooter Version: [1.7.1 (Commit 774b782) by FermiumModding](https://github.com/FermiumModding/FermiumBooter/commit/b00dbaaf1030cfc509ea04b025e980b73ae5702e)
 
 ### Pseudo-Changelog:
 
@@ -45,7 +45,7 @@ repositories {
 }
 
 dependencies {
-    def mixin = 'zone.rong:mixinbooter:12.3'
+    def mixin = 'zone.rong:mixinbooter:12.8'
     
     implementation (mixin) {
         transitive = false
